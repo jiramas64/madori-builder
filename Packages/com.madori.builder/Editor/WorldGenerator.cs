@@ -385,7 +385,7 @@ namespace MadoriBuilder.EditorTools
                 BuildAsset(f, def, parent, pos, rot);
                 return;
             }
-            BuildShape(def, parent, pos, rot, FurnitureCatalog.Scale(f));
+            BuildShape(def, parent, pos, rot, FurnitureCatalog.Scale(f), f);
         }
 
         /// <summary>下にある台の上面の高さ。台がなければ床。</summary>
@@ -499,7 +499,7 @@ namespace MadoriBuilder.EditorTools
             PrefabUtility.RecordPrefabInstancePropertyModifications(objects);
         }
 
-        private void BuildShape(FurnitureDef def, Transform parent, Vector3 pos, Quaternion rot, float k = 1f)
+        private void BuildShape(FurnitureDef def, Transform parent, Vector3 pos, Quaternion rot, float k = 1f, Furniture placed = null)
         {
             if (!shapes.TryGetValue(def.id, out var shape))
             {
@@ -520,7 +520,7 @@ namespace MadoriBuilder.EditorTools
                 (holder.localPosition, holder.localRotation) = (pos, rot);
             }
             foreach (Vector3 seat in shape.seats) BuildSeat(holder, seat * k);
-            if (def.mirror != Vector2.zero) BuildMirror(go.transform, def.mirror);
+            if (def.mirror != Vector2.zero) BuildMirror(go.transform, def.mirror, placed);
         }
 
         private void BuildSeat(Transform parent, Vector3 position)
@@ -550,7 +550,7 @@ namespace MadoriBuilder.EditorTools
         }
 
         /// <summary>ミラー。画質ちがいを3枚重ね、ボタンで1枚だけ映す。はじめは全部消えている。</summary>
-        private void BuildMirror(Transform parent, Vector2 size)
+        private void BuildMirror(Transform parent, Vector2 size, Furniture placed)
         {
             var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(MirrorPrefab);
             if (prefab == null)
@@ -598,8 +598,13 @@ namespace MadoriBuilder.EditorTools
                 shown.Add(new[] { mirror, lit });
                 toggles.Add(button.AddUdonSharpComponent<MadoriLocalToggle>());
             }
+            int inRoom = placed == null || placed.keepOn ? -1 : plan.RoomAt(placed.position, placed.level);
+            List<Room> rooms = inRoom < 0 ? new List<Room>() : topos[placed.level].Joined(inRoom).Select(r => plan.rooms[r]).ToList();
             for (int i = 0; i < kinds.Length; i++)
             {
+                toggles[i].house = root;
+                toggles[i].roomMins = rooms.Select(r => Corner(r, false)).ToArray();
+                toggles[i].roomMaxs = rooms.Select(r => Corner(r, true)).ToArray();
                 toggles[i].targets = shown[i];
                 toggles[i].others = shown.Where((_, n) => n != i).SelectMany(s => s).ToArray();
                 UdonSharpEditorUtility.CopyProxyToUdon(toggles[i]);

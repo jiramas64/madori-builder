@@ -170,6 +170,8 @@ namespace MadoriBuilder.EditorTools
         public bool hideScreen;
         /// <summary>コーヒーセットを、ボタンを押すまで止めて隠しておく。</summary>
         public bool startHidden;
+        /// <summary>ミラーを、部屋を出ても消さない。</summary>
+        public bool keepOn;
     }
 
     /// <summary>間取り図の保存データ。</summary>

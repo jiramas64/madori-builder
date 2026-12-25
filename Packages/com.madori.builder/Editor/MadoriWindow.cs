@@ -575,7 +575,10 @@ namespace MadoriBuilder.EditorTools
                 inspector.Add(new HelpBox("セットの横に、自分のところだけ出し入れするボタンが付きます。隠しているあいだは動きも止まるので軽くなります。", HelpBoxMessageType.None));
             }
             if (def != null && def.mirror != Vector2.zero)
+            {
+                Check("部屋を出たら自動で消す", !f.keepOn, v => f.keepOn = !v);
                 inspector.Add(new HelpBox("鏡に付くボタンで、高画質（HQ）・軽量（LQ）・人だけを選べます。もう一度押すと消えます。映り方は自分だけに効き、はじめは消えています。", HelpBoxMessageType.None));
+            }
             if (def?.role == AssetRole.Pad || def?.role == AssetRole.Screen) ImagePadInspector(f, def);
             if (FurnitureCatalog.Scalable(f))
                 Slide(def?.role == AssetRole.Screen ? "画面の大きさ（倍）" : "大きさ（倍）", f.scale > 0f ? f.scale : 1f, 0.3f, 2.5f, v =>

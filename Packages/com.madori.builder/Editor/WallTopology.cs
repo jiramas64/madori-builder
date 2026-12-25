@@ -176,6 +176,20 @@ namespace MadoriBuilder.EditorTools
 
         public bool IsLow(EdgeInfo i) => IsRail(i) || (Outdoorish(i.neg) && Outdoorish(i.pos));
 
+        /// <summary>「壁を抜く」でつながった、ひと続きの部屋。階段や吹き抜けは、別の部屋とみなす。</summary>
+        public List<int> Joined(int room)
+        {
+            var found = new List<int> { room };
+            for (int i = 0; i < found.Count; i++)
+                foreach (EdgeInfo e in edges.Values)
+                {
+                    if (e.opening < 0 || plan.openings[e.opening].kind != OpeningKind.Open) continue;
+                    int other = e.neg == found[i] ? e.pos : e.pos == found[i] ? e.neg : -1;
+                    if (other >= 0 && !found.Contains(other)) found.Add(other);
+                }
+            return found;
+        }
+
         /// <summary>開口も切れ目もない、天井までの壁か。</summary>
         public bool IsPlainWall(EdgeInfo i) => i.opening < 0 && !i.auto && !IsLow(i);
 
