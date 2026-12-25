@@ -127,6 +127,10 @@ namespace MadoriBuilder.EditorTools
         public float height;
         /// <summary>物とレーザーも止める。</summary>
         public bool stopsItems;
+        /// <summary>敷地境界。どの階でも効き、上からも下からも越えられない。</summary>
+        public bool boundary;
+
+        public bool On(int l) => boundary || l == level;
     }
 
     [Serializable]
@@ -164,6 +168,8 @@ namespace MadoriBuilder.EditorTools
         public string[] presetUrls;
         /// <summary>パッドを差していないあいだ、大画面を隠す。</summary>
         public bool hideScreen;
+        /// <summary>コーヒーセットを、ボタンを押すまで止めて隠しておく。</summary>
+        public bool startHidden;
     }
 
     /// <summary>間取り図の保存データ。</summary>
@@ -221,6 +227,16 @@ namespace MadoriBuilder.EditorTools
                 foreach (Room r in rooms) n = Mathf.Max(n, r.Top + 1);
                 return n;
             }
+        }
+
+        /// <summary>建物のまわりを、marginマスあけて敷地境界で囲む。</summary>
+        public void Enclose(int margin)
+        {
+            RectInt all = rooms[0].rect;
+            foreach (Room r in rooms) all.SetMinMax(Vector2Int.Min(all.min, r.rect.min), Vector2Int.Max(all.max, r.rect.max));
+            Vector2Int a = all.min - Vector2Int.one * margin, b = all.max + Vector2Int.one * margin;
+            foreach (int y in new[] { a.y, b.y }) barriers.Add(new Barrier { boundary = true, x = a.x, y = y, length = b.x - a.x });
+            foreach (int x in new[] { a.x, b.x }) barriers.Add(new Barrier { boundary = true, x = x, y = a.y, vertical = true, length = b.y - a.y });
         }
 
         /// <summary>「2階の寝室」のような呼び名。平屋では部屋名だけ。</summary>

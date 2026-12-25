@@ -31,6 +31,7 @@ namespace MadoriBuilder.EditorTools
         private static readonly Color Accent = new Color(0.1f, 0.45f, 0.9f);
         private static readonly Color Bad = new Color(0.87f, 0.2f, 0.18f);
         private static readonly Color BarrierPink = new Color(0.86f, 0.2f, 0.62f);
+        private static readonly Color BoundaryOrange = new Color(0.9f, 0.45f, 0.05f);
         private static readonly Color GlassBlue = new Color(0.25f, 0.6f, 0.85f);
 
         public event Action Changed;
@@ -69,6 +70,7 @@ namespace MadoriBuilder.EditorTools
         private Dictionary<EdgeSpan, Vector2Int> startSpans;
         private Dictionary<int, Vector2> startFurniture;
         private Barrier startBarrier;
+        private bool toolBoundary;
         /// <summary>つかんでいるのが見えない壁の終点側か。</summary>
         private bool barrierEnd;
         /// <summary>動かさずに離したら、見えない壁の下にある物を選ぶ。</summary>
@@ -155,7 +157,7 @@ namespace MadoriBuilder.EditorTools
                 case PickKind.Room: return p.index < Plan.rooms.Count && Plan.rooms[p.index].On(Level);
                 case PickKind.Opening: return p.index < Plan.openings.Count && Plan.openings[p.index].level == Level;
                 case PickKind.Furniture: return p.index < Plan.furniture.Count && Here(Plan.furniture[p.index]);
-                case PickKind.Barrier: return p.index < Plan.barriers.Count && Plan.barriers[p.index].level == Level;
+                case PickKind.Barrier: return p.index < Plan.barriers.Count && Plan.barriers[p.index].On(Level);
                 default: return true;
             }
         }
@@ -175,7 +177,7 @@ namespace MadoriBuilder.EditorTools
         public void SetOpeningTool(OpeningKind k, bool withLock = false) { (toolOpening, toolLock) = (k, withLock); SetTool(ToolKind.Opening); }
         public void SetFurnitureTool(string id) { toolFurniture = id; SetTool(ToolKind.Furniture); }
         public void SetSpawnTool() => SetTool(ToolKind.Spawn);
-        public void SetBarrierTool() => SetTool(ToolKind.Barrier);
+        public void SetBarrierTool(bool boundary = false) { toolBoundary = boundary; SetTool(ToolKind.Barrier); }
 
         private void SetTool(ToolKind t)
         {
@@ -190,6 +192,7 @@ namespace MadoriBuilder.EditorTools
         public bool IsTool(ToolKind kind, object value) => Tool == kind && (
             kind == ToolKind.Room ? Equals(toolRoom, value) :
             kind == ToolKind.Opening ? Equals((toolOpening, toolLock), value) :
+            kind == ToolKind.Barrier ? Equals(toolBoundary, value) :
             kind != ToolKind.Furniture || Equals(toolFurniture, value));
 
         public string Hint
@@ -233,6 +236,9 @@ namespace MadoriBuilder.EditorTools
                     Rect q = MadoriPlan.WorldRect(r.rect);
                     b = Rect.MinMaxRect(Mathf.Min(b.xMin, q.xMin), Mathf.Min(b.yMin, q.yMin), Mathf.Max(b.xMax, q.xMax), Mathf.Max(b.yMax, q.yMax));
                 }
+                foreach (Barrier edge in Plan.barriers.Where(s => s.boundary))
+                foreach (Vector2 v in new[] { edge.Start, edge.End })
+                    b = Rect.MinMaxRect(Mathf.Min(b.xMin, v.x), Mathf.Min(b.yMin, v.y), Mathf.Max(b.xMax, v.x), Mathf.Max(b.yMax, v.y));
             }
             zoom = Mathf.Clamp(Mathf.Min((w - 80) / b.width, (h - 80) / b.height), 12f, 110f);
             origin = new Vector2(w / 2 - b.center.x * zoom, h / 2 + b.center.y * zoom);
@@ -264,7 +270,7 @@ namespace MadoriBuilder.EditorTools
                     Plan.furniture.RemoveAll(f => Plan.RoomAt(f.position, f.level) == p.index);
                     var was = WallTopology.ValidOpenings(Plan);
                     Room gone = Plan.rooms[p.index];
-                    Plan.barriers.RemoveAll(b => gone.On(b.level) && MadoriPlan.WorldRect(gone.rect).Contains(b.Center) && !OnBorder(b, gone.rect));
+                    Plan.barriers.RemoveAll(b => !b.boundary && gone.On(b.level) && MadoriPlan.WorldRect(gone.rect).Contains(b.Center) && !OnBorder(b, gone.rect));
                     Plan.rooms.RemoveAt(p.index);
                     HashSet<Opening> ok = WallTopology.ValidOpenings(Plan);
                     Plan.openings.RemoveAll(o => was.Contains(o) && !ok.Contains(o));
@@ -417,7 +423,7 @@ namespace MadoriBuilder.EditorTools
             foreach (Opening o in Plan.openings)
                 if (room.On(o.level) && OnBorder(o, room.rect)) d[o] = new Vector2Int(o.x, o.y);
             foreach (Barrier b in Plan.barriers)
-                if (room.On(b.level) && (inside ? Within(b, room.rect) : OnBorder(b, room.rect))) d[b] = new Vector2Int(b.x, b.y);
+                if (!b.boundary && room.On(b.level) && (inside ? Within(b, room.rect) : OnBorder(b, room.rect))) d[b] = new Vector2Int(b.x, b.y);
             return d;
         }
 
@@ -519,7 +525,7 @@ namespace MadoriBuilder.EditorTools
         /// <summary>引こうとしている見えない壁。ドラッグしていなければ、カーソルに近い線の上に1m。</summary>
         private Barrier GhostBarrier()
         {
-            var b = new Barrier { level = Level };
+            var b = new Barrier { level = toolBoundary ? 0 : Level, boundary = toolBoundary };
             Vector2 m = ToMeters(mouse);
             if (drag == Drag.DrawBarrier && dragMoved)
             {
@@ -565,7 +571,7 @@ namespace MadoriBuilder.EditorTools
             Vector2 m = ToMeters(px);
             if (SpawnHere && Vector2.Distance(m, Plan.spawn) < Mathf.Max(0.25f, 9f / zoom)) return new Pick(PickKind.Spawn);
             float tol = Mathf.Max(0.12f, 6f / zoom);
-            int barrier = Plan.barriers.FindLastIndex(b => b.level == Level && SpanRect(b, tol).Contains(m));
+            int barrier = Plan.barriers.FindLastIndex(b => b.On(Level) && SpanRect(b, tol).Contains(m));
             if (barrier >= 0 && !skipBarriers) return new Pick(PickKind.Barrier, barrier);
             for (int i = 0; i < Plan.openings.Count; i++)
             {
@@ -805,7 +811,7 @@ namespace MadoriBuilder.EditorTools
             {
                 Barrier made = GhostBarrier();
                 drag = Drag.None;
-                Edit("見えない壁を追加", () => Plan.barriers.Add(made));
+                Edit(made.boundary ? "敷地境界を追加" : "見えない壁を追加", () => Plan.barriers.Add(made));
                 if (!keepDrawing) SetSelectTool();
                 if (!keepDrawing) Select(new Pick(PickKind.Barrier, Plan.barriers.Count - 1));
                 return;
@@ -985,7 +991,7 @@ namespace MadoriBuilder.EditorTools
                 DrawOpening(p, Plan.openings[i], !Topology.validOpenings.Contains(i) ? Bad : sel ? Accent : Ink);
             }
             for (int i = 0; i < Plan.barriers.Count; i++)
-                if (Plan.barriers[i].level == Level) DrawBarrier(p, Plan.barriers[i], Selected.Equals(new Pick(PickKind.Barrier, i)));
+                if (Plan.barriers[i].On(Level)) DrawBarrier(p, Plan.barriers[i], Selected.Equals(new Pick(PickKind.Barrier, i)));
             if (SpawnHere) DrawSpawn(p, Plan.spawn, Plan.spawnRotation, Selected.kind == PickKind.Spawn ? Accent : new Color(0.16f, 0.6f, 0.35f));
             if (Selected.kind == PickKind.Room) DrawRoomSelection(p, ToPx(MadoriPlan.WorldRect(Plan.rooms[Selected.index].rect)));
             DrawGhost(p);
@@ -1166,15 +1172,16 @@ namespace MadoriBuilder.EditorTools
         private void DrawBarrier(Painter2D p, Barrier b, bool selected)
         {
             Vector2 a = b.Start, d = b.Dir;
-            float len = b.length * C, w = selected ? 5f : 4f;
+            float len = b.length * C, w = selected ? 5f : 4f, dash = b.boundary ? 0.5f : 0.2f;
+            Color color = b.boundary ? BoundaryOrange : BarrierPink;
             Line(p, ToPx(a), ToPx(b.End), new Color(1f, 1f, 1f, 0.75f), w + 3f);
-            for (float s = 0; s < len - 0.01f; s += 0.2f) Line(p, ToPx(a + d * s), ToPx(a + d * Mathf.Min(s + 0.12f, len)), BarrierPink, w);
+            for (float s = 0; s < len - 0.01f; s += dash) Line(p, ToPx(a + d * s), ToPx(a + d * Mathf.Min(s + dash * 0.6f, len)), color, w);
             if (!selected) return;
             foreach (Vector2 e in new[] { ToPx(a), ToPx(b.End) })
             {
                 var h = new Rect(e.x - 5, e.y - 5, 10, 10);
                 Fill(p, h, Color.white);
-                Stroke(p, h, BarrierPink, 2f);
+                Stroke(p, h, color, 2f);
             }
         }
 

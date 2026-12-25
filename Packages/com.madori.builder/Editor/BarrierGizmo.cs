@@ -15,10 +15,21 @@ namespace MadoriBuilder.EditorTools
             {
                 if (!t.TryGetComponent(out BoxCollider c)) continue;
                 Gizmos.matrix = t.localToWorldMatrix;
-                Gizmos.color = new Color(0.95f, 0.35f, 0.75f, 0.18f);
-                Gizmos.DrawCube(c.center, c.size);
-                Gizmos.color = new Color(0.95f, 0.35f, 0.75f, 0.9f);
-                Gizmos.DrawWireCube(c.center, c.size);
+                (Vector3 center, Vector3 size) = (c.center, c.size);
+                bool boundary = size.y > 100f;
+                if (boundary)
+                {
+                    // 敷地境界は高すぎるので、地面から40mまでだけ描く
+                    size.y = 40f;
+                    center.y = 20f - t.localPosition.y;
+                }
+                Color color = boundary ? new Color(0.95f, 0.55f, 0.15f) : new Color(0.95f, 0.35f, 0.75f);
+                color.a = boundary ? 0.08f : 0.18f;
+                Gizmos.color = color;
+                Gizmos.DrawCube(center, size);
+                color.a = 0.9f;
+                Gizmos.color = color;
+                Gizmos.DrawWireCube(center, size);
             }
             Gizmos.matrix = Matrix4x4.identity;
         }

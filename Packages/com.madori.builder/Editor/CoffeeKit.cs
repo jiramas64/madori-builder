@@ -4,6 +4,8 @@ using System.Linq;
 using System.Text.RegularExpressions;
 using UnityEditor;
 using UnityEngine;
+using VRC.SDK3.Components;
+using VRC.Udon;
 
 namespace MadoriBuilder.EditorTools
 {
@@ -86,6 +88,36 @@ namespace MadoriBuilder.EditorTools
             PrefabUtility.RecordPrefabInstancePropertyModifications(made.transform);
             Object.DestroyImmediate(old.gameObject);
         }
+
+        /// <summary>表示ボタンの位置（セットの向きが基準）。あいている横、なければ台の手前の縁に付ける。</summary>
+        public static (Vector3 at, bool flat) ButtonSpot(MadoriPlan plan, Furniture set)
+        {
+            const float side = 0.0525f, half = 0.0375f, thick = 0.006f;
+            Vector3 size = FurnitureCatalog.Def(set).size;
+            Furniture table = FurnitureCatalog.Under(plan, set);
+            Quaternion toSet = Quaternion.Euler(0, -set.rotation * 90f, 0);
+            Vector3 center = table == null ? Vector3.zero : toSet * new Vector3(table.position.x - set.position.x, 0, table.position.y - set.position.y);
+            Vector2 room = table == null ? Vector2.one * 100f : FurnitureCatalog.Footprint(table) / 2;
+            if ((set.rotation & 1) == 1) room = new Vector2(room.y, room.x);
+            float top = table == null ? 0f : FurnitureCatalog.Surface(table);
+            foreach (int s in new[] { 1, -1 })
+            {
+                float x = s * (size.x / 2 + side);
+                if (Mathf.Abs(x - center.x) + half > room.x) continue;
+                Vector3 world = Quaternion.Inverse(toSet) * new Vector3(x, 0, 0);
+                Vector2 at = set.position + new Vector2(world.x, world.z);
+                var area = new Rect(at - Vector2.one * 0.06f, Vector2.one * 0.12f);
+                if (plan.furniture.Any(o => o != set && o.level == set.level && FurnitureCatalog.OnTop(o) && FurnitureCatalog.Area(o).Overlaps(area))) continue;
+                return (new Vector3(x, top + thick, 0), true);
+            }
+            if (table == null) return (new Vector3(0, thick, -size.z / 2 - 0.08f), true);
+            return (new Vector3(center.x + room.x - 0.1f, top - 0.065f, center.z - room.y - thick), false);
+        }
+
+        /// <summary>持ち主のある部品。</summary>
+        public static GameObject[] OwnedParts(GameObject set) =>
+            set.GetComponentsInChildren<UdonBehaviour>(true).Where(u => u.SyncMethod != VRC.SDKBase.Networking.SyncType.None).Select(u => u.gameObject)
+                .Concat(set.GetComponentsInChildren<VRCObjectSync>(true).Select(o => o.gameObject)).Distinct().ToArray();
 
         /// <summary>このツールの外で、シーンに直接置かれたセットの数。</summary>
         public static int PlacedByHand() =>

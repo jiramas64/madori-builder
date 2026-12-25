@@ -23,6 +23,8 @@ img { display: block; width: 100%; height: auto; border: 6px solid var(--wall); 
 .add { display: inline-block; background: var(--blue); color: #fff; text-decoration: none; font-weight: 700; padding: 12px 28px; border-radius: 6px; }
 .add:hover { background: #1b5190; }
 :focus-visible { outline: 3px solid var(--blue); outline-offset: 3px; }
+.visit { display: inline-block; color: var(--blue); text-decoration: none; font-weight: 700; padding: 10px 24px; border: 2px solid var(--blue); border-radius: 6px; background: #fff; }
+.visit:hover { background: #eaf1f9; }
 .version { color: #5d5f66; }
 .url { display: flex; gap: 8px; margin: 8px 0 16px; }
 .url input { flex: 1; min-width: 0; font: 14px/1.5 ui-monospace, Consolas, monospace; padding: 10px 12px; border: 1px solid var(--wall); border-radius: 6px; background: #fff; color: inherit; }
@@ -47,12 +49,18 @@ footer { margin-top: 64px; padding-top: 16px; border-top: 1px solid var(--line);
     <img src="bedroom.jpg" width="1280" height="720" alt="生成された寝室。ベッドがあり、窓の外にベランダが見える">
   </div>
 
+  <h2>モデルハウス</h2>
+  <p>間取りビルダーで作った家を、VRChatで見学できます。VizVid、QvPen、イメージパッド、RBS SleepKit2も置いてあります。</p>
+  <p><a class="visit" href="https://vrchat.com/home/launch?worldId=wrld_c93fbb8d-a02c-4d6d-84ba-60530da3007c">VRChatでモデルハウスを開く</a></p>
+
   <h2>できること</h2>
   <ul>
     <li>部屋・ドア・窓・家具を並べて、壁や照明、ライトベイクの設定までまとめて生成</li>
+    <li>3階建て、寝落ち部屋、カフェのある家など、すぐ使える間取りの見本が9種類</li>
     <li>階段と吹き抜けのある、10階までの家</li>
     <li>開き閉めが同期するドアと、部屋の中のボタンでかける鍵</li>
     <li>声や動画の音を遮る防音室</li>
+    <li>高画質・軽量・人だけから選べるミラーと、使わないときに隠せるコーヒーセット</li>
     <li>身長3mまでのアバターに合わせる「デカおねモード」</li>
     <li>VizVidやiwaSync3、SleepKit2、QvPenなどが入っていれば、自動で見つけて配置（なくても動きます）</li>
   </ul>

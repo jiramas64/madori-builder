@@ -49,7 +49,7 @@ namespace MadoriBuilder.EditorTools
         }
 
         private static readonly System.Type[] UdonTypes = { typeof(MadoriLightSwitch), typeof(MadoriLocalToggle), typeof(MadoriSeat), typeof(MadoriAcoustics), typeof(MadoriDoor),
-            typeof(MadoriClock), typeof(MadoriInfoBoard), typeof(MadoriDoorLock) };
+            typeof(MadoriClock), typeof(MadoriInfoBoard), typeof(MadoriDoorLock), typeof(MadoriPropToggle) };
 
         private static bool UdonReady() => UdonTypes.All(t =>
         {
@@ -135,18 +135,22 @@ namespace MadoriBuilder.EditorTools
         // 人とはぶつかり、手に持った物とレーザーは通すレイヤー
         private const int PeopleOnly = 18, Everything = 11;
 
+        /// <summary>敷地境界の深さと高さ。飛んでも落ちても越えられない大きさ。</summary>
+        private const float BoundaryDepth = 100f, BoundaryHeight = 900f;
+
         private void BuildBarriers()
         {
-            Barrier[] all = plan.barriers.Where(b => b.level < topos.Length).ToArray();
+            Barrier[] all = plan.barriers.Where(b => b.boundary || b.level < topos.Length).ToArray();
             if (all.Length == 0) return;
             const float thick = 0.1f, sink = 0.1f;
             Transform parent = Child(root, BarrierRoot);
             foreach (Barrier b in all)
             {
-                GameObject go = Child(parent, $"{b.level + 1}階 見えない壁").gameObject;
+                GameObject go = Child(parent, b.boundary ? "敷地境界" : $"{b.level + 1}階 見えない壁").gameObject;
                 go.layer = b.stopsItems ? Everything : PeopleOnly;
-                float h = (b.height > 0f ? b.height : plan.ceilingHeight) + sink;
-                go.transform.localPosition = new Vector3(b.Center.x, b.level * plan.Storey - sink + h / 2, b.Center.y);
+                float h = b.boundary ? BoundaryDepth + BoundaryHeight : (b.height > 0f ? b.height : plan.ceilingHeight) + sink;
+                float bottom = b.boundary ? -BoundaryDepth : b.level * plan.Storey - sink;
+                go.transform.localPosition = new Vector3(b.Center.x, bottom + h / 2, b.Center.y);
                 go.transform.localRotation = Quaternion.Euler(0, b.vertical ? 90f : 0f, 0);
                 // 角でつないだときに、すき間ができないよう少し伸ばす
                 go.AddComponent<BoxCollider>().size = new Vector3(b.length * MadoriPlan.Cell + thick, h, thick);
@@ -426,7 +430,11 @@ namespace MadoriBuilder.EditorTools
                 }
             }
             PrefabUtility.RecordPrefabInstancePropertyModifications(t);
-            if (def.role == AssetRole.Coffee) CoffeeKit.Apply(inst, f.variant);
+            if (def.role == AssetRole.Coffee)
+            {
+                CoffeeKit.Apply(inst, f.variant);
+                BuildPropButton(f, def, parent, pos, rot, inst);
+            }
             if (def.role == AssetRole.Pad || def.role == AssetRole.Screen) ImagePadKit.Apply(plan, f, def, inst);
             if (def.role == AssetRole.Video || f.id == FurnitureCatalog.PrefabId)
                 foreach (AudioSource s in inst.GetComponentsInChildren<AudioSource>(true)) speakers.Add((s, plan.RoomAt(f.position, f.level)));
@@ -541,6 +549,7 @@ namespace MadoriBuilder.EditorTools
             SetInteract(chair, "座る", 2f);
         }
 
+        /// <summary>ミラー。画質ちがいを3枚重ね、ボタンで1枚だけ映す。はじめは全部消えている。</summary>
         private void BuildMirror(Transform parent, Vector2 size)
         {
             var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(MirrorPrefab);
@@ -549,18 +558,112 @@ namespace MadoriBuilder.EditorTools
                 Debug.LogWarning("[Madori] VRCMirrorプレハブが見つからないため、ミラーは枠だけになります。");
                 return;
             }
-            var mirror = (GameObject)PrefabUtility.InstantiatePrefab(prefab, parent);
-            mirror.transform.localPosition = new Vector3(0, 0.14f + size.y / 2, -0.004f);
-            mirror.transform.localRotation = Quaternion.identity;
-            mirror.transform.localScale = new Vector3(size.x, size.y, 1f);
-            mirror.GetComponent<Collider>().enabled = false;
-            mirror.SetActive(false);
+            int people = LayerMask.GetMask("Player", "MirrorReflection");
+            int room = ~LayerMask.GetMask("Water", "UI", "UiMenu", "Pickup", "PickupNoEnvironment", "InternalUI");
+            var kinds = new (string name, string glyph, string text)[]
+            {
+                ("高画質", "HQ", "ミラー：高画質"),
+                ("軽量", "LQ", "ミラー：軽量（画質を下げる）"),
+                ("人だけ", "人", "ミラー：人だけ映す（いちばん軽い）"),
+            };
+            var shown = new List<GameObject[]>();
+            var toggles = new List<MadoriLocalToggle>();
+            for (int i = 0; i < kinds.Length; i++)
+            {
+                var mirror = (GameObject)PrefabUtility.InstantiatePrefab(prefab, parent);
+                mirror.name = $"ミラー（{kinds[i].name}）";
+                mirror.transform.localPosition = new Vector3(0, 0.14f + size.y / 2, -0.004f);
+                mirror.transform.localRotation = Quaternion.identity;
+                mirror.transform.localScale = new Vector3(size.x, size.y, 1f);
+                mirror.GetComponent<Collider>().enabled = false;
+                if (i > 0)
+                {
+                    var so = new SerializedObject(mirror.GetComponent<VRCMirrorReflection>());
+                    so.FindProperty("m_ReflectLayers").intValue = i == 1 ? room : people;
+                    so.FindProperty("maximumAntialiasing").intValue = 2;
+                    if (i == 1) so.FindProperty("mirrorResolution").intValue = 512;
+                    else
+                    {
+                        so.FindProperty("cameraClearFlags").intValue = (int)MirrorClearFlags.SolidColor;
+                        so.FindProperty("customClearColor").colorValue = new Color(0.22f, 0.23f, 0.25f, 1f);
+                    }
+                    so.ApplyModifiedPropertiesWithoutUndo();
+                }
+                mirror.SetActive(false);
 
-            GameObject button = Button(parent, "ミラースイッチ", new Vector3(size.x / 2 - 0.1f, plan.SwitchHeight - 0.05f, -0.02f), Quaternion.identity);
-            var toggle = button.AddUdonSharpComponent<MadoriLocalToggle>();
-            toggle.targets = new[] { mirror };
-            UdonSharpEditorUtility.CopyProxyToUdon(toggle);
-            SetInteract(toggle, "ミラー オン／オフ", 3f);
+                GameObject button = Button(parent, $"ミラースイッチ（{kinds[i].name}）", new Vector3(size.x / 2 - 0.1f, plan.SwitchHeight + 0.105f - 0.155f * i, -0.02f), Quaternion.identity);
+                Badge(button.transform, kinds[i].glyph, false).SetActive(true);
+                GameObject lit = Badge(button.transform, kinds[i].glyph, true);
+                lit.SetActive(false);
+                shown.Add(new[] { mirror, lit });
+                toggles.Add(button.AddUdonSharpComponent<MadoriLocalToggle>());
+            }
+            for (int i = 0; i < kinds.Length; i++)
+            {
+                toggles[i].targets = shown[i];
+                toggles[i].others = shown.Where((_, n) => n != i).SelectMany(s => s).ToArray();
+                UdonSharpEditorUtility.CopyProxyToUdon(toggles[i]);
+                SetInteract(toggles[i], kinds[i].text, 3f);
+            }
+        }
+
+        // ---- 隠せるギミック ----
+
+        /// <summary>コーヒーセットの横に、自分のところだけ隠すボタンを置く。</summary>
+        private void BuildPropButton(Furniture f, FurnitureDef def, Transform parent, Vector3 pos, Quaternion rot, GameObject set)
+        {
+            (Vector3 at, bool flat) = CoffeeKit.ButtonSpot(plan, f);
+            GameObject button = Button(parent, def.label + "の表示ボタン", pos + rot * at, rot * Quaternion.Euler(flat ? 90f : 0f, 0, 0));
+            button.GetComponent<BoxCollider>().size = new Vector3(0.08f, 0.13f, 0.05f);
+            var b = button.AddUdonSharpComponent<MadoriPropToggle>();
+            b.target = set;
+            b.label = def.label;
+            b.shownMark = Badge(button.transform, "カップ", true);
+            b.hiddenMark = Badge(button.transform, "カップ", false);
+            b.shownMark.SetActive(!f.startHidden);
+            b.hiddenMark.SetActive(f.startHidden);
+            b.parts = CoffeeKit.OwnedParts(set);
+            UdonSharpEditorUtility.CopyProxyToUdon(b);
+            SetInteract(b, def.label + (f.startHidden ? "を出す（自分だけ）" : "を隠す（自分だけ）"), 2f);
+            if (!f.startHidden) return;
+            set.SetActive(false);
+            PrefabUtility.RecordPrefabInstancePropertyModifications(set);
+        }
+
+        private static readonly Dictionary<string, string[]> Glyphs = new Dictionary<string, string[]>
+        {
+            ["HQ"] = new[] { "#..#..##..", "#..#.#..#.", "####.#..#.", "#..#.#.##.", "#..#..####" },
+            ["LQ"] = new[] { "#.....##..", "#....#..#.", "#....#..#.", "#....#.##.", "####..####" },
+            ["人"] = new[] { "..##..", "..##..", ".####.", "#.##.#", "..##..", ".#..#." },
+            ["カップ"] = new[] { "#####..", "#######", "#####.#", "#######", ".###..." },
+        };
+
+        private readonly Dictionary<(string, bool), (Mesh mesh, Material[] mats)> badges = new Dictionary<(string, bool), (Mesh, Material[])>();
+
+        /// <summary>ボタンの面に付ける絵。効いているときは緑の札を、灰色の札より手前に出す。</summary>
+        private GameObject Badge(Transform parent, string glyph, bool on)
+        {
+            if (!badges.TryGetValue((glyph, on), out var made))
+            {
+                const float dot = 0.0048f;
+                var b = new MeshBuilder();
+                float depth = on ? 0.004f : 0.002f;
+                b.Box(MaterialLibrary.Get(on ? "LockOff" : "MirrorOff"), new Vector3(0, 0, -depth / 2), new Vector3(0.062f, 0.046f, depth), 0.0005f);
+                string[] rows = Glyphs[glyph];
+                for (int y = 0; y < rows.Length; y++)
+                    for (int x = 0; x < rows[y].Length; x++)
+                    {
+                        int from = x;
+                        while (x < rows[y].Length && rows[y][x] == '#') x++;
+                        if (x == from) continue;
+                        b.Box(MaterialLibrary.Get("Ceramic"), new Vector3(((from + x) / 2f - rows[y].Length / 2f) * dot, ((rows.Length - 1) / 2f - y) * dot, -depth - 0.0004f), new Vector3((x - from) * dot, dot, 0.0008f));
+                    }
+                badges[(glyph, on)] = made = (b.Build("Badge", false), b.Materials);
+            }
+            GameObject go = MeshObject(parent, on ? "札（オン）" : "札（オフ）", made.mesh, made.mats, false);
+            go.transform.localPosition = new Vector3(0, 0, -0.013f);
+            go.GetComponent<MeshRenderer>().shadowCastingMode = ShadowCastingMode.Off;
+            return go;
         }
 
         /// <summary>壁つきスイッチ。正面が-Z。</summary>

@@ -1,7 +1,7 @@
 {
   "name": "com.madori.builder",
   "displayName": "間取りビルダー (Madori Builder)",
-  "version": "0.8.0",
+  "version": "0.9.0",
   "unity": "2022.3",
   "description": "間取りを図で並べて、VRChatのホームワールドを作るエディタ拡張",
   "author": {

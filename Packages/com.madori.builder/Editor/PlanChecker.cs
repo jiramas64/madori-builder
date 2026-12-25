@@ -145,7 +145,7 @@ namespace MadoriBuilder.EditorTools
             var links = new List<(int a, int b)>();
             foreach (WallTopology t in topos)
             {
-                var closed = new HashSet<Edge>(barriers ? plan.barriers.Where(b => b.level == t.level).SelectMany(b => b.Edges) : Enumerable.Empty<Edge>());
+                var closed = new HashSet<Edge>(barriers ? plan.barriers.Where(b => b.On(t.level)).SelectMany(b => b.Edges) : Enumerable.Empty<Edge>());
                 foreach (KeyValuePair<Edge, EdgeInfo> kv in t.edges)
                 {
                     EdgeInfo e = kv.Value;

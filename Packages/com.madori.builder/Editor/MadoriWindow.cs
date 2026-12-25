@@ -309,7 +309,9 @@ namespace MadoriBuilder.EditorTools
                     ToolButton(c, "鍵つき" + p.label, ToolKind.Opening, (p.kind, true), () => canvas.SetOpeningTool(p.kind, true));
             }
             Header(c, "見えない壁");
-            ToolButton(c, "線を引いて置く", ToolKind.Barrier, null, () => canvas.SetBarrierTool());
+            ToolButton(c, "線を引いて置く", ToolKind.Barrier, false, () => canvas.SetBarrierTool());
+            ToolButton(c, "敷地境界を引く", ToolKind.Barrier, true, () => canvas.SetBarrierTool(true));
+            c.Add(new Button(EnclosePlan) { text = "敷地境界で囲む" });
             Header(c, "スポーン");
             ToolButton(c, "スポーン地点", ToolKind.Spawn, null, () => canvas.SetSpawnTool());
             BuildInstalled(c);
@@ -471,25 +473,45 @@ namespace MadoriBuilder.EditorTools
         private void BarrierInspector(int i)
         {
             Barrier b = plan.barriers[i];
-            Header(inspector, "見えない壁");
+            Header(inspector, b.boundary ? "敷地境界" : "見えない壁");
             SizeField("長さ（m）", b.length, n =>
             {
                 canvas.Edit("見えない壁の長さ", () => b.length = n);
                 return true;
             }, 1);
+            Check("敷地境界にする（高さ無限）", b.boundary, v =>
+            {
+                b.boundary = v;
+                // 境界をやめたら、いま見ている階の壁にする
+                if (!v) b.level = canvas.Level;
+            }, true);
             var full = new Toggle { text = "天井まで", value = b.height <= 0f };
             full.RegisterValueChangedCallback(e =>
             {
                 canvas.Edit("見えない壁の高さ", () => b.height = e.newValue ? 0f : 1.5f);
                 RebuildInspector();
             });
-            inspector.Add(full);
-            if (b.height > 0f) Slide("高さ（m）", b.height, 0.5f, 6f, v => b.height = Mathf.Round(v * 10f) / 10f);
+            if (!b.boundary) inspector.Add(full);
+            if (!b.boundary && b.height > 0f) Slide("高さ（m）", b.height, 0.5f, 6f, v => b.height = Mathf.Round(v * 10f) / 10f);
             Choice("止めるもの", BarrierNames, b.stopsItems ? 1 : 0, n => b.stopsItems = n == 1, true);
             inspector.Add(new HelpBox(b.stopsItems
                 ? "人と、投げた物を止めます。壁の向こうのボタンにも、レーザーが届かなくなります。"
                 : "人は通れませんが、手に持った物とレーザーは通ります。", HelpBoxMessageType.None));
+            if (b.boundary) inspector.Add(new HelpBox("どの階でも効き、高く飛んでも越えられません。図では、すべての階にオレンジで出ます。", HelpBoxMessageType.None));
             Row(("90°回転", canvas.RotateSelected), ("削除", canvas.DeleteSelected));
+        }
+
+        private void EnclosePlan()
+        {
+            string message = plan.rooms.Count == 0 ? "先に部屋を置いてください"
+                : plan.barriers.Any(b => b.boundary) ? "敷地境界はもうあります。囲み直すときは、いまの線を消してください" : null;
+            if (message == null)
+            {
+                canvas.Edit("敷地境界で囲む", () => plan.Enclose(6));
+                canvas.FrameAll();
+                message = "建物から3m外側を囲みました。Ctrl+Zで戻せます";
+            }
+            ShowNotification(new GUIContent(message), 2.5);
         }
 
         private void FurnitureInspector(int i)
@@ -549,7 +571,11 @@ namespace MadoriBuilder.EditorTools
                     Choice("色と型", colors.Select(v => v.label).ToArray(), colors.FindIndex(v => v.id == now), n => f.variant = colors[n].id == original ? null : colors[n].id);
                 }
                 inspector.Add(new HelpBox("線のある側が奥です。使う人は反対側に立ちます。", HelpBoxMessageType.None));
+                Check("はじめは隠しておく（軽い）", f.startHidden, v => f.startHidden = v);
+                inspector.Add(new HelpBox("セットの横に、自分のところだけ出し入れするボタンが付きます。隠しているあいだは動きも止まるので軽くなります。", HelpBoxMessageType.None));
             }
+            if (def != null && def.mirror != Vector2.zero)
+                inspector.Add(new HelpBox("鏡に付くボタンで、高画質（HQ）・軽量（LQ）・人だけを選べます。もう一度押すと消えます。映り方は自分だけに効き、はじめは消えています。", HelpBoxMessageType.None));
             if (def?.role == AssetRole.Pad || def?.role == AssetRole.Screen) ImagePadInspector(f, def);
             if (FurnitureCatalog.Scalable(f))
                 Slide(def?.role == AssetRole.Screen ? "画面の大きさ（倍）" : "大きさ（倍）", f.scale > 0f ? f.scale : 1f, 0.3f, 2.5f, v =>
