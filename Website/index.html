@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>間取りビルダー</title>
+<meta name="description" content="間取りを図で並べて、VRChatのホームワールドを作るUnityエディタ拡張">
+<meta property="og:title" content="間取りビルダー">
+<meta property="og:description" content="間取りを図で並べて、VRChatのホームワールドを作るUnityエディタ拡張">
+<meta property="og:image" content="https://jiramas64.github.io/madori-builder/living.jpg">
+<style>
+:root { --paper: #fbfaf7; --ink: #2f3136; --wall: #73747b; --line: #dcd9d2; --blue: #2466b4; --room: #fdedcb; color-scheme: light; }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--paper); color: var(--ink); font: 16px/1.8 "Hiragino Sans", "Yu Gothic UI", "Noto Sans JP", system-ui, sans-serif; }
+main { max-width: 960px; margin: 0 auto; padding: 48px 20px 64px; }
+h1 { font-size: clamp(30px, 6vw, 44px); line-height: 1.3; margin: 0 0 8px; }
+h2 { font-size: 22px; margin: 56px 0 12px; padding-left: 12px; border-left: 6px solid var(--wall); line-height: 1.4; }
+p { margin: 0 0 16px; }
+a { color: var(--blue); }
+img { display: block; width: 100%; height: auto; border: 6px solid var(--wall); }
+.lead { font-size: 18px; }
+.actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; margin: 24px 0 12px; }
+.add { display: inline-block; background: var(--blue); color: #fff; text-decoration: none; font-weight: 700; padding: 12px 28px; border-radius: 6px; }
+.add:hover { background: #1b5190; }
+:focus-visible { outline: 3px solid var(--blue); outline-offset: 3px; }
+.version { color: #5d5f66; }
+.url { display: flex; gap: 8px; margin: 8px 0 16px; }
+.url input { flex: 1; min-width: 0; font: 14px/1.5 ui-monospace, Consolas, monospace; padding: 10px 12px; border: 1px solid var(--wall); border-radius: 6px; background: #fff; color: inherit; }
+.url button { font: inherit; padding: 6px 16px; border: 1px solid var(--wall); border-radius: 6px; background: #fff; color: inherit; cursor: pointer; white-space: nowrap; }
+.shots { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px; margin-top: 16px; }
+li { margin-bottom: 6px; }
+footer { margin-top: 64px; padding-top: 16px; border-top: 1px solid var(--line); font-size: 14px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>間取りビルダー</h1>
+  <p class="lead">部屋を図の上に並べると、VRChatのホームワールドができるUnityエディタ拡張です。</p>
+  <div class="actions">
+    <a class="add" id="add" href="{{REPOSITORY_URL}}">VCCに追加</a>
+    <span class="version">最新版 {{VERSION}}</span>
+  </div>
+  <p>ALCOMでも、同じボタンで追加できます。</p>
+  <img src="editor.png" width="1280" height="800" alt="間取り図の編集画面。左に部屋とドアの一覧、中央に2階建ての間取り図、右に家全体の設定がある">
+  <div class="shots">
+    <img src="living.jpg" width="1280" height="720" alt="生成されたリビング。ソファとテーブルがあり、吹き抜けの窓から光が入る">
+    <img src="bedroom.jpg" width="1280" height="720" alt="生成された寝室。ベッドがあり、窓の外にベランダが見える">
+  </div>
+
+  <h2>できること</h2>
+  <ul>
+    <li>部屋・ドア・窓・家具を並べて、壁や照明、ライトベイクの設定までまとめて生成</li>
+    <li>階段と吹き抜けのある、10階までの家</li>
+    <li>開き閉めが同期するドアと、部屋の中のボタンでかける鍵</li>
+    <li>声や動画の音を遮る防音室</li>
+    <li>身長3mまでのアバターに合わせる「デカおねモード」</li>
+    <li>VizVidやiwaSync3、SleepKit2、QvPenなどが入っていれば、自動で見つけて配置（なくても動きます）</li>
+  </ul>
+
+  <h2>入れ方</h2>
+  <ol>
+    <li>上の<strong>VCCに追加</strong>を押し、開いたVCCかALCOMで追加を確定します。</li>
+    <li>ワールド用プロジェクトの管理画面で「間取りビルダー」を追加します。</li>
+    <li>Unityのメニューから<strong>Tools &gt; 間取りビルダー</strong>を開きます。</li>
+  </ol>
+  <p>ボタンが動かないときは、VCCかALCOMのリポジトリ追加画面に、次のURLを貼ってください。</p>
+  <div class="url">
+    <input id="listing" type="text" readonly value="{{LISTING_URL}}" aria-label="リポジトリのURL">
+    <button type="button" id="copy">コピー</button>
+  </div>
+  <p><a href="{{ZIP_URL}}">zipをダウンロード</a>して、中身を <code>Packages/com.madori.builder</code> に入れても使えます。</p>
+
+  <h2>必要なもの</h2>
+  <ul>
+    <li>Unity 2022.3.22f1</li>
+    <li>VRChat Worlds SDK {{SDK}}以上</li>
+  </ul>
+
+  <h2>公開前の確認について</h2>
+  <p>動作はUnity上で確かめています。VRChatで複数人が入ったときの、ドアや鍵の同期はまだ十分に確かめていません。おかしな動きがあれば、<a href="{{REPOSITORY_URL}}/issues">GitHubのIssues</a>で教えてください。</p>
+
+  <footer>
+    <a href="{{DOCS_URL}}">使い方</a>　<a href="{{CHANGELOG_URL}}">更新履歴</a>　<a href="{{REPOSITORY_URL}}">ソースコード</a><br>
+    ソースコードはMITライセンスです。同梱の家具モデルは、Poly HavenがCC0で公開しているものです。VRChat社とは関係のない、個人が作ったツールです。
+  </footer>
+</main>
+<script>
+const listing = document.getElementById("listing");
+document.getElementById("add").href = "vcc://vpm/addRepo?url=" + encodeURIComponent(listing.value);
+document.getElementById("copy").addEventListener("click", async e => {
+  listing.select();
+  try { await navigator.clipboard.writeText(listing.value); } catch { document.execCommand("copy"); }
+  e.target.textContent = "コピーしました";
+  setTimeout(() => { e.target.textContent = "コピー"; }, 2000);
+});
+</script>
+</body>
+</html>

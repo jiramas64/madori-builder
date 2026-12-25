@@ -1,0 +1,8 @@
+{
+  "name": "間取りビルダー",
+  "id": "io.github.jiramas64.madori-builder",
+  "url": "https://jiramas64.github.io/madori-builder/index.json",
+  "author": "jiramas64",
+  "repository": "jiramas64/madori-builder",
+  "package": "com.madori.builder"
+}

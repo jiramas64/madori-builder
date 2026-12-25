@@ -1,0 +1,14 @@
+{
+    "name": "MadoriBuilder.Editor",
+    "rootNamespace": "MadoriBuilder.EditorTools",
+    "references": ["UnityEngine.UI", "MadoriBuilder.Runtime", "UdonSharp.Runtime", "UdonSharp.Editor", "VRC.Udon", "VRC.Udon.Editor", "VRC.SDK3", "VRC.SDKBase"],
+    "includePlatforms": ["Editor"],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

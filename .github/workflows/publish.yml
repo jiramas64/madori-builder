@@ -1,0 +1,57 @@
+name: Publish
+
+# mainに送るたびに動く。package.jsonの版が新しければリリースを作り、配布ページを更新する
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: publish
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Create release
+        run: |
+          package=$(jq -r .package source.json)
+          version=$(jq -r .version "Packages/$package/package.json")
+          if gh release view "$version" > /dev/null 2>&1; then
+            echo "$version is already released"
+            exit 0
+          fi
+          python3 scripts/pack.py dist
+          flags=()
+          if [[ "$version" == *-* ]]; then flags+=(--prerelease); fi
+          gh release create "$version" "dist/$package-$version.zip" "Packages/$package/package.json" \
+            --target "$GITHUB_SHA" --title "$version" \
+            --notes "https://github.com/$GITHUB_REPOSITORY/blob/main/Packages/$package/CHANGELOG.md" "${flags[@]}"
+
+      - name: Build listing
+        run: |
+          mkdir -p zips
+          for tag in $(gh release list --limit 200 --exclude-drafts --json tagName --jq '.[].tagName'); do
+            gh release download "$tag" --pattern '*.zip' --dir zips
+          done
+          python3 scripts/build_listing.py zips site
+
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+      - id: deploy
+        uses: actions/deploy-pages@v4
