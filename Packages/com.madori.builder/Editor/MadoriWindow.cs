@@ -27,6 +27,7 @@ namespace MadoriBuilder.EditorTools
         private PlanCanvas canvas;
         private VisualElement inspector, issues, start, main, palette, levelBar;
         private ObjectField planField;
+        private Button doctor;
         private Label hint;
         private readonly List<(VisualElement button, ToolKind kind, object value)> tools = new List<(VisualElement, ToolKind, object)>();
 
@@ -764,7 +765,8 @@ namespace MadoriBuilder.EditorTools
             issues = scroll.contentContainer;
             v.Add(scroll);
             v.Add(new Button(Generate) { text = "このシーンに家を生成", style = { height = 32, unityFontStyleAndWeight = FontStyle.Bold } });
-            v.Add(new Button(Bake) { text = "ライトをベイク", style = { height = 26 } });
+            v.Add(new Button(() => BakeScene(this)) { text = "ライトをベイク", style = { height = 26 } });
+            v.Add(doctor = new Button(DoctorWindow.Open) { text = "重さを診断", style = { height = 26 } });
             v.Add(new Button(() => EditorApplication.ExecuteMenuItem("VRChat SDK/Show Control Panel")) { text = "VRChat SDKを開く（アップロード）", style = { height = 26 } });
             return v;
         }
@@ -798,6 +800,9 @@ namespace MadoriBuilder.EditorTools
                 foreach (Renderer r in house.GetComponentsInChildren<Renderer>()) b.Encapsulate(r.bounds);
                 if (SceneView.lastActiveSceneView != null) SceneView.lastActiveSceneView.Frame(b, false);
                 ShowNotification(new GUIContent("家を生成しました"), 1.5);
+                int heavy = WorldDoctor.Check(home.scene, null, null).Count(f => f.level != WorldDoctor.Level.Good && !f.todo);
+                doctor.text = heavy > 0 ? $"重さを診断（気になる所 {heavy}）" : "重さを診断";
+                DoctorWindow.RefreshOpen();
             }
             catch (Exception e)
             {
@@ -806,18 +811,27 @@ namespace MadoriBuilder.EditorTools
             }
         }
 
-        private void Bake()
+        /// <summary>開いているウィンドウを、いまの間取りに合わせる。</summary>
+        public static void RefreshOpen()
         {
+            foreach (MadoriWindow w in Resources.FindObjectsOfTypeAll<MadoriWindow>()) w.OnUndo();
+        }
+
+        /// <summary>見えない部屋の計算をしてから、ライトを焼く。</summary>
+        public static void BakeScene(EditorWindow from)
+        {
+            void Say(string text, double time) => from.ShowNotification(new GUIContent(text), time);
             if (FindObjectOfType<MadoriRoot>(true) == null)
             {
-                ShowNotification(new GUIContent("先に家を生成してください"), 1.5);
+                Say("先に家を生成してください", 1.5);
                 return;
             }
             // ライトマップはシーンの横に保存されるので、先にシーンの保存が必要
             Scene scene = SceneManager.GetActiveScene();
             if (!EditorSceneManager.SaveScene(scene)) return;
-            if (Lightmapping.BakeAsync()) ShowNotification(new GUIContent("ベイク中です。進み具合は右下に出ます"), 2.5);
-            else ShowNotification(new GUIContent("ベイクを始められませんでした"), 2.5);
+            if (!Occlusion.Compute(scene)) Debug.LogWarning("[Madori] 見えない部屋を描かないための計算ができませんでした。家はそのまま使えます。");
+            if (Lightmapping.BakeAsync()) Say("ベイク中です。進み具合は右下に出ます", 2.5);
+            else Say("ベイクを始められませんでした", 2.5);
         }
     }
 }

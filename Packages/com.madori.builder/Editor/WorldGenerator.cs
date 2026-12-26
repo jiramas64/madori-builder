@@ -43,6 +43,8 @@ namespace MadoriBuilder.EditorTools
             var go = new GameObject(RootName);
             go.AddComponent<MadoriRoot>().plan = plan;
             new WorldGenerator(plan, go.transform).Build();
+            // 前の間取りの計算が残っていると、なくなった壁の向こうが消えて見える
+            StaticOcclusionCulling.Clear();
             EditorSceneManager.MarkSceneDirty(scene);
             AssetDatabase.SaveAssets();
             return go;
