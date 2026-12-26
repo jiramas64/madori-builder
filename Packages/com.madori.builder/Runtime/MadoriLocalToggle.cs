@@ -21,6 +21,8 @@ namespace MadoriBuilder
         public Transform house;
         public Vector3[] roomMins;
         public Vector3[] roomMaxs;
+        /// <summary>自動で消すのを、設定パネルで切れるようにする。</summary>
+        public MadoriSettings settings;
 
         private bool watching;
         private int outCount;
@@ -50,7 +52,7 @@ namespace MadoriBuilder
                 watching = false;
                 return;
             }
-            outCount = InRoom() ? 0 : outCount + 1;
+            outCount = InRoom() || (settings != null && !settings.mirrorOff) ? 0 : outCount + 1;
             if (outCount < OutLimit)
             {
                 SendCustomEventDelayedSeconds(nameof(_Watch), WatchInterval);

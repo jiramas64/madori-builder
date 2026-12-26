@@ -232,6 +232,7 @@ namespace MadoriBuilder.EditorTools
 
             WallSection(c, "時計", FurnitureCatalog.Clocks, "clock_wall", InstalledAssets.Clocks);
             WallSection(c, "案内ボード", FurnitureCatalog.Boards, "board_notice", InstalledAssets.Boards);
+            c.Add(AutoButton("設定パネルを自動で置く", new[] { FurnitureCatalog.Get("board_settings") }, AutoPlacer.PlaceOnWall));
 
             Header(c, "イメージパッド");
             if (InstalledAssets.Pads.Count + InstalledAssets.Screens.Count == 0) Note(c, "見つかりません。bironistのimagePadを入れると、ここに出ます。");
@@ -556,8 +557,10 @@ namespace MadoriBuilder.EditorTools
                 TextBox("見出し", string.IsNullOrEmpty(f.title) ? PanelBuilder.DefaultTitle : f.title, false, v => f.title = v);
                 TextBox("本文", string.IsNullOrEmpty(f.text) ? PanelBuilder.DefaultText : f.text, true, v => f.text = v);
             }
-            else if (def != null && def.panel != PanelKind.None && def.panel != PanelKind.Members)
+            else if (def != null && def.panel != PanelKind.None && def.panel != PanelKind.Members && def.panel != PanelKind.Settings)
                 Check("いつも日本時間で表示する", f.japanTime, v => f.japanTime = v);
+            if (def?.panel == PanelKind.Settings)
+                inspector.Add(new HelpBox("見る人が、離れた部屋の照明・照明の影・ミラー・コーヒーセットを、自分のところだけ切り替えられます。選んだ設定は、次に来たときも残ります。家にない物の行は出ません。", HelpBoxMessageType.None));
             if (def?.panel == PanelKind.Log)
                 inspector.Add(new HelpBox("見ている人が入ってからの記録です。人によって内容が違います。", HelpBoxMessageType.None));
             if (def != null && def.elevation > 0f)
@@ -659,7 +662,10 @@ namespace MadoriBuilder.EditorTools
             else
                 inspector.Add(new HelpBox("Quest対応では、負荷を抑えるため照明を焼き込みます。照明スイッチはつきません。", HelpBoxMessageType.None));
             if (plan.EffectiveLightMode == LightMode.Switchable)
+            {
                 Slide("消灯時の明るさ", plan.nightLight, 0f, 1f, v => plan.nightLight = v);
+                Check("見えない部屋の照明を止める（軽い）", plan.saveLights, v => plan.saveLights = v);
+            }
             Slide(plan.LevelCount > 1 ? "各階の天井高（m）" : "天井の高さ（m）", plan.ceilingHeight, plan.tall ? MadoriPlan.MinTallCeiling : MadoriPlan.MinCeiling, plan.tall ? MadoriPlan.MaxTallCeiling : MadoriPlan.MaxCeiling, v => plan.ceilingHeight = Mathf.Round(v * 20f) / 20f);
             Check("まわりに地面を置く", plan.ground, v => plan.ground = v);
             if (plan.openings.Any(o => o.kind == OpeningKind.Door))

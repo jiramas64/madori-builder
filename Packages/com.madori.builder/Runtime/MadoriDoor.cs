@@ -38,6 +38,9 @@ namespace MadoriBuilder
         public Vector3[] insideMins;
         public Vector3[] insideMaxs;
 
+        /// <summary>ドアの奥の照明を、開き始めに点けてもらう相手。</summary>
+        public MadoriSettings settings;
+
         /// <summary>中に人がいるかを調べる間隔（秒）と、続けて何回いなければ鍵を開けるか。</summary>
         private const float WatchInterval = 2f;
         private const int EmptyLimit = 2;
@@ -172,6 +175,7 @@ namespace MadoriBuilder
 
         private void Refresh()
         {
+            if (settings != null) settings._DoorMoved();
             SetAll(closedAreas, !isOpen);
             SetAll(openAreas, isOpen);
             if (isOpen || amount > 0f) SetAll(solids, false);

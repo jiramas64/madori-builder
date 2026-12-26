@@ -25,6 +25,10 @@ namespace MadoriBuilder.EditorTools
         private readonly List<(AudioSource source, int room)> speakers = new List<(AudioSource, int)>();
         private readonly Transform root;
         private readonly List<GameObject> bedKits = new List<GameObject>();
+        private readonly List<(Transform at, Vector3 size)> settingPanels = new List<(Transform, Vector3)>();
+        private readonly List<(MadoriDoor door, int a, int b)> doors = new List<(MadoriDoor, int, int)>();
+        /// <summary>スイッチで切り替える照明と、その明かりが届く部屋。</summary>
+        private readonly List<(Light light, int[] rooms)> liveLights = new List<(Light, int[])>();
         private readonly Dictionary<string, (Mesh mesh, Material[] mats, List<Vector3> seats)> shapes =
             new Dictionary<string, (Mesh, Material[], List<Vector3>)>();
 
@@ -51,7 +55,8 @@ namespace MadoriBuilder.EditorTools
         }
 
         private static readonly System.Type[] UdonTypes = { typeof(MadoriLightSwitch), typeof(MadoriLocalToggle), typeof(MadoriSeat), typeof(MadoriAcoustics), typeof(MadoriDoor),
-            typeof(MadoriClock), typeof(MadoriInfoBoard), typeof(MadoriDoorLock), typeof(MadoriPropToggle) };
+            typeof(MadoriClock), typeof(MadoriInfoBoard), typeof(MadoriDoorLock), typeof(MadoriPropToggle),
+            typeof(MadoriSettings), typeof(MadoriSettingButton) };
 
         private static bool UdonReady() => UdonTypes.All(t =>
         {
@@ -89,6 +94,7 @@ namespace MadoriBuilder.EditorTools
                 if (f.level < floors.Length) BuildFurniture(f, floors[f.level]);
             BuildAcoustics();
             BuildLights();
+            BuildSettings();
             BuildProbes();
             BuildEnvironment();
             SetupWorld();
@@ -236,6 +242,7 @@ namespace MadoriBuilder.EditorTools
             door.closedAreas = closedAreas.ToArray();
             door.openAreas = openAreas.ToArray();
             door.halfWidth = layout.width / 2;
+            doors.Add((door, d.info.neg, d.info.pos));
             if (o.HasLock) BuildLock(house, o, door, layout.leaves[0], hinged ? side * t / 2 : 0f, grip - 0.1f * tallGrip - 0.05f);
             UdonSharpEditorUtility.CopyProxyToUdon(door);
             SetInteract(door, o.startOpen ? "閉める" : "開ける", 2f);
@@ -380,6 +387,7 @@ namespace MadoriBuilder.EditorTools
                 p.localRotation = rot;
                 p.localScale = Vector3.one * FurnitureCatalog.Scale(f);
                 PanelBuilder.Build(p, f, def);
+                if (def.panel == PanelKind.Settings) settingPanels.Add((p, def.size));
                 return;
             }
             if (def.IsAsset)
@@ -642,6 +650,8 @@ namespace MadoriBuilder.EditorTools
             ["HQ"] = new[] { "#..#..##..", "#..#.#..#.", "####.#..#.", "#..#.#.##.", "#..#..####" },
             ["LQ"] = new[] { "#.....##..", "#....#..#.", "#....#..#.", "#....#.##.", "####..####" },
             ["人"] = new[] { "..##..", "..##..", ".####.", "#.##.#", "..##..", ".#..#." },
+            ["オン"] = new[] { "###.#..#", "#.#.##.#", "#.#.#.##", "#.#.#..#", "###.#..#" },
+            ["オフ"] = new[] { "###.###.###", "#.#.#...#..", "#.#.##..##.", "#.#.#...#..", "###.#...#.." },
             ["カップ"] = new[] { "#####..", "#######", "#####.#", "#######", ".###..." },
         };
 
@@ -694,6 +704,92 @@ namespace MadoriBuilder.EditorTools
             EditorUtility.SetDirty(udon);
         }
 
+        // ---- 設定 ----
+
+        /// <summary>見えない部屋の照明を止める仕組みと、自分だけに効く設定パネル。</summary>
+        private void BuildSettings()
+        {
+            if (settingPanels.Count == 0 && (liveLights.Count == 0 || !plan.saveLights)) return;
+            var mirrors = root.GetComponentsInChildren<MadoriLocalToggle>(true).Where(t => t.roomMins != null && t.roomMins.Length > 0).ToArray();
+            var props = root.GetComponentsInChildren<MadoriPropToggle>(true);
+            var s = Child(root, "設定").gameObject.AddUdonSharpComponent<MadoriSettings>();
+            s.saveLights = plan.saveLights;
+            s.house = root;
+            s.mins = plan.rooms.Select(r => Corner(r, false)).ToArray();
+            s.maxs = plan.rooms.Select(r => Corner(r, true)).ToArray();
+            s.lights = liveLights.Select(l => l.light).ToArray();
+            (s.litOpen, s.litClosed, s.sees) = (new bool[0], new bool[0], new bool[0]);
+            if (liveLights.Count > 0)
+            {
+                int[] all = Enumerable.Range(0, plan.rooms.Count + 1).ToArray();
+                Sight open = new Sight(plan, topos, true), closed = new Sight(plan, topos, false);
+                bool[] Table(Sight sight) => all.SelectMany(from => liveLights.Select(l => l.rooms.Any(r => sight.Lit(from, r)))).ToArray();
+                (s.litOpen, s.litClosed) = (Table(open), Table(closed));
+                s.sees = all.SelectMany(from => all.Select(r => closed.Sees(from, r))).ToArray();
+            }
+            s.doors = doors.Select(d => d.door).ToArray();
+            s.doorA = doors.Select(d => d.a < 0 ? plan.rooms.Count : d.a).ToArray();
+            s.doorB = doors.Select(d => d.b < 0 ? plan.rooms.Count : d.b).ToArray();
+            s.props = props;
+
+            var rows = new List<(int item, string label)>();
+            if (liveLights.Count > 0)
+            {
+                rows.Add((MadoriSettings.SaveLights, "見えない部屋の照明を止める"));
+                rows.Add((MadoriSettings.Shadows, "照明の影"));
+            }
+            if (mirrors.Length > 0) rows.Add((MadoriSettings.MirrorOff, "部屋を出たらミラーを消す"));
+            if (props.Length > 0) rows.Add((MadoriSettings.Props, "コーヒーセットを表示する"));
+            // はじめから一番軽い家では、押しても変わらないので出さない
+            if (props.Length > 0 || (liveLights.Count > 0 && !plan.saveLights)) rows.Insert(0, (MadoriSettings.Everything, "まとめて軽くする"));
+            s.buttons = settingPanels.SelectMany(p => SettingRows(p.at, p.size, rows, s)).ToArray();
+            UdonSharpEditorUtility.CopyProxyToUdon(s);
+            if (liveLights.Count > 0)
+                foreach (MadoriDoor d in s.doors)
+                {
+                    d.settings = s;
+                    UdonSharpEditorUtility.CopyProxyToUdon(d);
+                }
+            foreach (MadoriLocalToggle t in mirrors)
+            {
+                t.settings = s;
+                UdonSharpEditorUtility.CopyProxyToUdon(t);
+            }
+            foreach (MadoriPropToggle t in props)
+            {
+                t.settings = s;
+                UdonSharpEditorUtility.CopyProxyToUdon(t);
+            }
+        }
+
+        private List<MadoriSettingButton> SettingRows(Transform panel, Vector3 size, List<(int item, string label)> rows, MadoriSettings s)
+        {
+            float[] at = PanelBuilder.Settings(panel, size, rows.Select(r => r.label).ToArray());
+            var plate = new MeshBuilder();
+            plate.Box(MaterialLibrary.Get("White"), Vector3.zero, new Vector3(0.09f, 0.06f, 0.012f), 0.003f);
+            Mesh mesh = plate.Build("SettingButton", false);
+            var made = new List<MadoriSettingButton>();
+            for (int i = 0; i < rows.Count; i++)
+            {
+                GameObject go = MeshObject(panel, "設定：" + rows[i].label, mesh, plate.Materials, false);
+                var pos = new Vector3(size.x / 2 - 0.1f, at[i], -size.z / 2 - 0.008f);
+                go.transform.localPosition = pos;
+                // 文字の上でも押せるよう、行の幅いっぱいを当たり判定にする
+                var box = go.AddComponent<BoxCollider>();
+                box.center = new Vector3(-pos.x, 0, 0);
+                box.size = new Vector3(size.x - 0.06f, rows.Count > 1 ? at[0] - at[1] - 0.006f : 0.08f, 0.03f);
+                var b = go.AddUdonSharpComponent<MadoriSettingButton>();
+                (b.settings, b.item, b.label) = (s, rows[i].item, rows[i].label);
+                (b.onMark, b.offMark) = (Badge(go.transform, "オン", true), Badge(go.transform, "オフ", false));
+                foreach (GameObject mark in new[] { b.onMark, b.offMark }) mark.transform.localPosition = new Vector3(0, 0, -0.006f);
+                b.onMark.SetActive(false);
+                UdonSharpEditorUtility.CopyProxyToUdon(b);
+                SetInteract(b, rows[i].label, 3f);
+                made.Add(b);
+            }
+            return made;
+        }
+
         // ---- 音 ----
 
         private void BuildAcoustics()
@@ -736,9 +832,15 @@ namespace MadoriBuilder.EditorTools
                 // 吹き抜けの照明は、下の部屋の照明と一緒につく
                 if (r.Outdoor || (r.IsVoid && BaseRoom(r) >= 0)) continue;
                 var lamps = new List<(Vector3 at, Vector2 cell, float height)>();
-                if (r.light) AddLamps(r, r, lamps);
+                var from = new List<int>();
+                void Collect(Room at)
+                {
+                    AddLamps(at, r, lamps);
+                    while (from.Count < lamps.Count) from.Add(plan.rooms.IndexOf(at));
+                }
+                if (r.light) Collect(r);
                 foreach (Room v in plan.rooms)
-                    if (v.IsVoid && v.light && v != r && BaseRoom(v) == i) AddLamps(v, r, lamps);
+                    if (v.IsVoid && v.light && v != r && BaseRoom(v) == i) Collect(v);
                 if (lamps.Count == 0) continue;
 
                 Transform group = Child(parent, r.name);
@@ -746,12 +848,14 @@ namespace MadoriBuilder.EditorTools
                 Transform on = Child(group, "点灯");
                 Transform off = Child(group, "消灯");
                 off.gameObject.SetActive(false);
-                foreach ((Vector3 at, Vector2 cell, float height) in lamps)
+                for (int n = 0; n < lamps.Count; n++)
                 {
+                    (Vector3 at, Vector2 cell, float height) = lamps[n];
                     float radius = Mathf.Clamp(Mathf.Min(cell.x, cell.y) * 0.09f, 0.1f, 0.24f);
                     Lamp(on, "LampOn", at, radius);
                     Lamp(off, "LampOff", at, radius);
-                    AddLight(on, at, cell, height);
+                    Light light = AddLight(on, at, cell, height);
+                    if (Switchable) liveLights.Add((light, new[] { i, from[n] }.Distinct().ToArray()));
                 }
                 if (!Switchable || r.IsVoid) continue;
                 if (!FindSwitchSpot(i, out Vector3 pos, out Quaternion rot))
@@ -819,7 +923,7 @@ namespace MadoriBuilder.EditorTools
             go.GetComponent<MeshRenderer>().shadowCastingMode = ShadowCastingMode.Off;
         }
 
-        private void AddLight(Transform on, Vector3 ceiling, Vector2 cell, float height)
+        private Light AddLight(Transform on, Vector3 ceiling, Vector2 cell, float height)
         {
             float reach = new Vector2(cell.magnitude / 2, height).magnitude;
             Light main = PointLight(on, "ライト", ceiling + Vector3.down * 0.35f, reach * 1.7f);
@@ -831,7 +935,7 @@ namespace MadoriBuilder.EditorTools
                 main.shadowStrength = 0.85f;
                 main.shadowBias = 0.03f;
                 main.intensity = 0.95f;
-                if (plan.nightLight <= 0f) return;
+                if (plan.nightLight <= 0f) return main;
                 // 消灯しても残る、焼き込みのほのかな明かり
                 Light fill = PointLight(on.parent, "常夜灯（焼き込み）", ceiling + Vector3.down * 0.5f, reach * 2f);
                 fill.lightmapBakeType = LightmapBakeType.Baked;
@@ -845,6 +949,7 @@ namespace MadoriBuilder.EditorTools
                 main.shadowRadius = 0.2f;
                 main.intensity = 1.1f;
             }
+            return main;
         }
 
         private static Light PointLight(Transform parent, string name, Vector3 pos, float range)

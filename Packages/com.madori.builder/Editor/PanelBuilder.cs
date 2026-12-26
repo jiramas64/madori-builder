@@ -7,7 +7,7 @@ using UnityEngine.UI;
 
 namespace MadoriBuilder.EditorTools
 {
-    public enum PanelKind { None, WallClock, DigitalClock, TableClock, Notice, World, Members, Log, Calendar }
+    public enum PanelKind { None, WallClock, DigitalClock, TableClock, Notice, World, Members, Log, Calendar, Settings }
 
     /// <summary>同梱の時計と案内ボードを組み立てる。ほかのアセットがなくても使える。</summary>
     public static class PanelBuilder
@@ -26,6 +26,8 @@ namespace MadoriBuilder.EditorTools
                 case PanelKind.DigitalClock:
                 case PanelKind.TableClock: Digital(root, f, s, def.panel == PanelKind.TableClock); return;
             }
+            // 中身は、家ができてからWorldGeneratorが作る
+            if (def.panel == PanelKind.Settings) return;
             RectTransform canvas = Board(root, s, "WoodDark");
             float w = s.x * 1000f - 80f, h = s.y * 1000f - 80f;
             Text title = Label(canvas, "見出し", new Rect(0, h / 2 - 40f, w, 80f), 54, TextAnchor.MiddleLeft, Accent);
@@ -73,6 +75,24 @@ namespace MadoriBuilder.EditorTools
             if (board.left != null && board.kind < 2)
                 foreach (Text t in new[] { board.left, board.right }.Where(t => t != null)) (t.horizontalOverflow, t.verticalOverflow) = (HorizontalWrapMode.Wrap, VerticalWrapMode.Truncate);
             UdonSharpEditorUtility.CopyProxyToUdon(board);
+        }
+
+        /// <summary>設定パネルの板と文字。行ごとの中心の高さ（メートル）を返す。</summary>
+        public static float[] Settings(Transform root, Vector3 s, string[] labels)
+        {
+            RectTransform canvas = Board(root, s, "WoodDark");
+            float w = s.x * 1000f - 80f, h = s.y * 1000f - 60f, step = Mathf.Min(88f, (h - 130f) / Mathf.Max(1, labels.Length));
+            Label(canvas, "見出し", new Rect(0, h / 2 - 32f, w, 64f), 42, TextAnchor.MiddleLeft, Accent).text = "設定（自分だけに効きます）";
+            Bar(canvas, new Rect(0, h / 2 - 70f, w, 4f), Dim);
+            Label(canvas, "説明", new Rect(0, 18f - h / 2, w, 36f), 24, TextAnchor.MiddleLeft, Dim).text = labels.Length > 0 ? "選んだ設定は、次に来たときも残ります" : "この家に、切り替えられる物はありません";
+            var at = new float[labels.Length];
+            for (int i = 0; i < labels.Length; i++)
+            {
+                float y = h / 2 - 84f - step * (i + 0.5f);
+                Label(canvas, "項目", new Rect(-70f, y, w - 140f, step), 36, TextAnchor.MiddleLeft, Light).text = labels[i];
+                at[i] = y * Unit;
+            }
+            return at;
         }
 
         private static int Rows(float height, int font) => Mathf.FloorToInt(height / (font * 1.2f));

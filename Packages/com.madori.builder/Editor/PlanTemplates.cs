@@ -29,6 +29,7 @@ namespace MadoriBuilder.EditorTools
                 else Hiraya(p);
                 FitDoors(p);
             }
+            AutoPlacer.PlaceOnWall(p, FurnitureCatalog.Get("board_settings"), out _);
         }
 
         /// <summary>家具を置き終えてから、ドアの向きと鍵の側を決める。</summary>

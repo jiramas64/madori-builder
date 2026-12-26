@@ -322,6 +322,7 @@ namespace MadoriBuilder.EditorTools
             Panel("board_members", "いまいる人", Boards, PanelKind.Members, 1.0f, 0.75f, 1.5f),
             Panel("board_log", "入退室の記録", Boards, PanelKind.Log, 1.0f, 0.75f, 1.5f),
             Panel("board_calendar", "カレンダー", Boards, PanelKind.Calendar, 0.75f, 0.75f, 1.5f),
+            Panel("board_settings", "設定パネル（軽さの調整）", Boards, PanelKind.Settings, 0.8f, 0.6f, 1.4f, true),
 
             // Poly HavenのCC0モデル（Models/LICENSE.md）
             Model("sofa_02", "チェスターフィールドソファ", "リビング", true, new Vector3(-0.42f, 0.4f, -0.05f), new Vector3(0.42f, 0.4f, -0.05f)),
@@ -348,10 +349,10 @@ namespace MadoriBuilder.EditorTools
 
         public const string Clocks = "時計", Boards = "案内ボード";
 
-        private static FurnitureDef Panel(string id, string label, string cat, PanelKind kind, float w, float h, float elevation) => new FurnitureDef
+        private static FurnitureDef Panel(string id, string label, string cat, PanelKind kind, float w, float h, float elevation, bool reach = false) => new FurnitureDef
         {
             id = id, label = label, category = cat, panel = kind, size = new Vector3(w, h, kind == PanelKind.TableClock ? 0.07f : 0.04f),
-            elevation = elevation, againstWall = elevation > 0f, onTop = elevation <= 0f, solid = false
+            elevation = elevation, againstWall = elevation > 0f, onTop = elevation <= 0f, solid = false, needsReach = reach
         };
 
         private const string ModelRoot = "Packages/com.madori.builder/Models/";

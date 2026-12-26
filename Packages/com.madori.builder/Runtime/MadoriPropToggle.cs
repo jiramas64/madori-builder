@@ -21,6 +21,7 @@ namespace MadoriBuilder
         public string label;
         /// <summary>持ち主のある部品。</summary>
         public GameObject[] parts;
+        public MadoriSettings settings;
 
         private int from;
         private int next;
@@ -35,8 +36,20 @@ namespace MadoriBuilder
 
         public override void Interact()
         {
-            Show(!target.activeSelf);
-            if (target.activeSelf) Ask();
+            _Set(!target.activeSelf);
+            if (settings != null) settings._PropsChanged();
+        }
+
+        public bool _Shown()
+        {
+            return target.activeSelf;
+        }
+
+        public void _Set(bool on)
+        {
+            if (on == target.activeSelf) return;
+            Show(on);
+            if (on) Ask();
             else _Offer();
         }
 

@@ -205,6 +205,8 @@ namespace MadoriBuilder.EditorTools
         public TargetPlatform platform = TargetPlatform.PC;
         [Range(0f, 1f)] public float nightLight = 0.12f;
         public bool ground = true;
+        /// <summary>自分から見えない部屋の、影つきの照明を止める。設定パネルの初期値になる。</summary>
+        public bool saveLights = true;
 
         /// <summary>Quest対応では影つきリアルタイムライトが重いため、必ず焼き込みにする。</summary>
         public LightMode EffectiveLightMode => platform == TargetPlatform.PCAndQuest ? LightMode.Baked : lightMode;

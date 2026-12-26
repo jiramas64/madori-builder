@@ -106,11 +106,12 @@ namespace MadoriBuilder.EditorTools
             }
             Light[] own = live.Where(l => home != null && l.transform.IsChildOf(home.transform)).ToArray(), other = live.Except(own).ToArray();
             // 点光源の影は6方向ぶん描くので、数がそのまま重さになる
+            int most = Most(home, own.Length);
             if (own.Length > 0)
                 list.Add(new Finding
                 {
-                    level = own.Length >= 8 ? Level.Heavy : own.Length >= 4 ? Level.Care : Level.Good, targets = Objects(own),
-                    title = $"影つきの照明が、はじめから{own.Length}個点いています",
+                    level = most >= 8 ? Level.Heavy : most >= 4 ? Level.Care : Level.Good, targets = Objects(own),
+                    title = most < own.Length ? $"影つきの照明が、家の中で最大{most}個点きます（全部で{own.Length}個）" : $"影つきの照明が、はじめから{own.Length}個点いています",
                     detail = "スイッチで切り替える照明です。「焼き込みのみ」にすると軽くなりますが、照明のスイッチはなくなります。変えたあとは、もう一度生成とベイクをしてください。",
                     fixLabel = plan != null && plan.EffectiveLightMode == LightMode.Switchable ? "焼き込みのみにする" : null,
                     fix = () =>
@@ -128,6 +129,14 @@ namespace MadoriBuilder.EditorTools
                     title = $"自分で足した影つきの照明が{other.Length}個あります",
                     detail = $"{Names(other)}。動かない照明は、LightのModeをBakedにすると軽くなります。影が要らなければ、Shadow TypeをNo Shadowsにしてください。"
                 });
+        }
+
+        /// <summary>見えない部屋の照明を止めたうえで、家の中で同時に点く数。</summary>
+        private static int Most(MadoriRoot home, int all)
+        {
+            var s = home != null ? home.GetComponentInChildren<MadoriSettings>() : null;
+            if (s == null || !s.saveLights || s.lights.Length == 0) return all;
+            return Enumerable.Range(0, s.mins.Length).Max(r => s._Wanted(r).Count(on => on));
         }
 
         private static void Cameras(List<Finding> list, VRC_MirrorReflection[] mirrors, Camera[] cameras, ReflectionProbe[] probes)
